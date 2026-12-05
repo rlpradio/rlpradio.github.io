@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="STATS RLP">
+<meta name="theme-color" content="#0a0908">
+<link rel="apple-touch-icon" href="../ecoute/apple-touch-icon.png">
+<link rel="icon" href="../ecoute/favicon.png">
+<title>STATS RLP</title>
+<style>
+  :root{--or:#d9b672;--or2:#cda048;--creme:#ece0c4;--fond:#0a0908;--carte:#16130f;--gris:#8a8070}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--fond);color:var(--creme);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+       padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+  h1{font-size:20px;letter-spacing:.18em;color:var(--or);font-weight:800}
+  .etat{font-size:12px;color:var(--gris);text-align:right;line-height:1.4}
+  .pastille{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:6px;vertical-align:middle}
+  .pastille.ok{background:#3fbf5f;box-shadow:0 0 8px #3fbf5f}
+  .pastille.ko{background:#d9534f}
+  .carte{background:var(--carte);border:1px solid #2a241b;border-radius:18px;padding:18px;margin-bottom:14px}
+  .titre-carte{font-size:12px;letter-spacing:.16em;color:var(--gris);text-transform:uppercase;margin-bottom:10px}
+  .gros{font-size:72px;font-weight:800;color:var(--or);line-height:1}
+  .sous{font-size:14px;color:var(--gris);margin-top:6px}
+  .ligne{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-top:1px solid #241f17;font-size:16px}
+  .ligne:first-of-type{border-top:none}
+  .ligne b{font-size:22px;color:var(--creme)}
+  .ligne span small{display:block;font-size:12px;color:var(--gris)}
+  .titre-en-cours{font-size:17px;color:var(--creme);line-height:1.35}
+  .duo{display:flex;gap:14px}
+  .duo .carte{flex:1;margin-bottom:0}
+  .moyen{font-size:34px;font-weight:800;color:var(--creme)}
+  a.bouton{display:block;text-align:center;background:linear-gradient(180deg,#f0d08c,#a8772d);color:#14110c;font-weight:800;
+           text-decoration:none;padding:15px;border-radius:14px;font-size:16px;letter-spacing:.04em;margin-top:6px}
+  .note{font-size:12px;color:var(--gris);line-height:1.5;margin-top:10px}
+  .erreur{color:#e8a29f;font-size:14px;margin-top:8px;display:none}
+  button.rafraichir{background:none;border:1px solid #3a3226;color:var(--or);border-radius:10px;padding:6px 10px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>STATS RLP</h1>
+  <div class="etat"><span id="pastille" class="pastille"></span><span id="etat">Connexion…</span><br><span id="maj"></span></div>
+</header>
+
+<div class="carte">
+  <div class="titre-carte">Auditeurs en direct · flux RLP</div>
+  <div class="gros" id="total">–</div>
+  <div class="sous" id="sousTotal">Magic Streams (site, page d'écoute, TuneIn, Alexa…)</div>
+  <div class="erreur" id="erreur"></div>
+</div>
+
+<div class="duo" style="margin-bottom:14px">
+  <div class="carte">
+    <div class="titre-carte">Pic serveur</div>
+    <div class="moyen" id="pic">–</div>
+    <div class="sous">depuis le dernier redémarrage</div>
+  </div>
+  <div class="carte">
+    <div class="titre-carte">Pic aujourd'hui</div>
+    <div class="moyen" id="picJour">–</div>
+    <div class="sous" id="picJourHeure">vu par ce téléphone</div>
+  </div>
+</div>
+
+<div class="carte">
+  <div class="titre-carte">Détail par flux</div>
+  <div class="ligne"><span>HD<small>AAC 320 · /stream</small></span><b id="dHD">–</b></div>
+  <div class="ligne"><span>SD<small>AAC 128 · /sd</small></span><b id="dSD">–</b></div>
+  <div class="ligne"><span>MP3<small>MP3 128 · /mp3</small></span><b id="dMP3">–</b></div>
+  <div class="note">Le détail par source (site, TuneIn, Alexa…) s'affichera ici quand Magic Streams aura créé des adresses séparées.</div>
+</div>
+
+<div class="carte">
+  <div class="titre-carte">En ce moment sur RLP</div>
+  <div class="titre-en-cours" id="titre">–</div>
+</div>
+
+<div class="carte">
+  <div class="titre-carte">Ancienne appli · RadioKing</div>
+  <a class="bouton" href="https://manager.radioking.com/" target="_blank" rel="noopener">Voir les stats RadioKing</a>
+  <div class="note">RadioKing ne publie pas ses chiffres en accès libre : ils s'affichent dans ton manager, où tu es déjà connecté.</div>
+</div>
+
+<div style="text-align:center;margin-top:6px"><button class="rafraichir" onclick="charger()">Actualiser maintenant</button></div>
+
+<script>
+const URL_STATS = "https://i.streams.ovh/ic/rlp/status-json.xsl";
+const $ = id => document.getElementById(id);
+
+function nom(listenurl){ const m=(listenurl||"").match(/\/([^\/?]+)\s*$/); return m?m[1]:""; }
+
+function picDuJour(n){
+  const auj = new Date().toLocaleDateString("fr-FR");
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem("rlp_stats_pic")||"{}"); } catch(e){}
+  if(p.jour!==auj){ p={jour:auj,val:0,heure:""}; }
+  if(n>p.val){ p.val=n; p.heure=new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}); }
+  try { localStorage.setItem("rlp_stats_pic", JSON.stringify(p)); } catch(e){}
+  $("picJour").textContent = p.val;
+  $("picJourHeure").textContent = p.heure ? "à "+p.heure+" (vu par ce téléphone)" : "vu par ce téléphone";
+}
+
+async function charger(){
+  try{
+    const r = await fetch(URL_STATS+"?t="+Date.now(), {cache:"no-store"});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const j = await r.json();
+    let src = (j.icestats||{}).source || [];
+    if(!Array.isArray(src)) src=[src];
+    const par = {};
+    src.forEach(s=>{ par[nom(s.listenurl)] = s; });
+    const n = k => (par[k] && Number(par[k].listeners)) || 0;
+    const hd = n("live")+n("stream"), sd = n("sd_live")+n("sd"), mp3 = n("mp3_live")+n("mp3");
+    const total = hd+sd+mp3;
+    $("total").textContent = total;
+    $("dHD").textContent = hd; $("dSD").textContent = sd; $("dMP3").textContent = mp3;
+    const pics = src.map(s=>Number(s.listener_peak)||0);
+    $("pic").textContent = pics.length ? Math.max(...pics) : "–";
+    const live = par["live"] || src.find(s=>s.title) || {};
+    $("titre").textContent = live.title || "–";
+    picDuJour(total);
+    $("pastille").className="pastille ok"; $("etat").textContent="En ligne";
+    $("erreur").style.display="none";
+  }catch(e){
+    $("pastille").className="pastille ko"; $("etat").textContent="Pas de réponse";
+    $("erreur").textContent="Impossible de lire les chiffres du serveur ("+e.message+"). Nouvel essai dans 30 s.";
+    $("erreur").style.display="block";
+  }
+  $("maj").textContent = "Mis à jour à "+new Date().toLocaleTimeString("fr-FR");
+}
+charger();
+setInterval(charger, 30000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) charger(); });
+</script>
+</body>
+</html>
