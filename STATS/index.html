@@ -59,7 +59,7 @@
   <div class="carte">
     <div class="titre-carte">Pic serveur</div>
     <div class="moyen" id="pic">–</div>
-    <div class="sous">depuis le dernier redémarrage</div>
+    <div class="sous" id="picDepuis">depuis la dernière connexion du flux</div>
   </div>
   <div class="carte">
     <div class="titre-carte">Pic aujourd'hui</div>
@@ -95,6 +95,9 @@ const $ = id => document.getElementById(id);
 
 function nom(listenurl){ const m=(listenurl||"").match(/\/([^\/?]+)\s*$/); return m?m[1]:""; }
 
+const MOIS={Jan:"01",Feb:"02",Mar:"03",Apr:"04",May:"05",Jun:"06",Jul:"07",Aug:"08",Sep:"09",Oct:"10",Nov:"11",Dec:"12"};
+function dateIce(t){ const m=(t||"").match(/(\d+)\/(\w+)\/(\d+):(\d+):(\d+)/); return m ? m[1]+"/"+(MOIS[m[2]]||m[2])+" à "+m[4]+"h"+m[5] : ""; }
+
 function picDuJour(n){
   const auj = new Date().toLocaleDateString("fr-FR");
   let p = {};
@@ -122,6 +125,9 @@ async function charger(){
     $("dHD").textContent = hd; $("dSD").textContent = sd; $("dMP3").textContent = mp3;
     const pics = src.map(s=>Number(s.listener_peak)||0);
     $("pic").textContent = pics.length ? Math.max(...pics) : "–";
+    const meilleur = src.reduce((a,s)=> (Number(s.listener_peak)||0) > (Number(a.listener_peak)||-1) ? s : a, {});
+    const depuis = dateIce(meilleur.stream_start);
+    $("picDepuis").textContent = depuis ? "depuis le "+depuis+" (connexion du flux)" : "depuis la dernière connexion du flux";
     const live = par["live"] || src.find(s=>s.title) || {};
     $("titre").textContent = live.title || "–";
     picDuJour(total);
