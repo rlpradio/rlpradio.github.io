@@ -64,8 +64,13 @@
   <div class="carte">
     <div class="titre-carte">Pic aujourd'hui</div>
     <div class="moyen" id="picJour">–</div>
-    <div class="sous" id="picJourHeure">vu par ce téléphone</div>
+    <div class="sous" id="picJourHeure">relevé toutes les minutes</div>
   </div>
+</div>
+
+<div class="carte" id="carteHisto" style="display:none">
+  <div class="titre-carte">Pics des 7 derniers jours</div>
+  <div id="histo"></div>
 </div>
 
 <div class="carte">
@@ -98,15 +103,60 @@ function nom(listenurl){ const m=(listenurl||"").match(/\/([^\/?]+)\s*$/); retur
 const MOIS={Jan:"01",Feb:"02",Mar:"03",Apr:"04",May:"05",Jun:"06",Jul:"07",Aug:"08",Sep:"09",Oct:"10",Nov:"11",Dec:"12"};
 function dateIce(t){ const m=(t||"").match(/(\d+)\/(\w+)\/(\d+):(\d+):(\d+)/); return m ? m[1]+"/"+(MOIS[m[2]]||m[2])+" à "+m[4]+"h"+m[5] : ""; }
 
-function picDuJour(n){
+// Pic du jour : relevé chaque minute par le mini-PC (outil PIC_AUDITEURS)
+// et publié dans Firebase. Si Firebase ne répond pas, on garde l'ancien
+// calcul « vu par ce téléphone ».
+const URL_PIC = "https://firestore.googleapis.com/v1/projects/rlp-radio/databases/(default)/documents/classements/stats_auditeurs";
+const JOURS_FR = ["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
+function valeur(v){
+  if(!v) return null;
+  if("stringValue" in v) return v.stringValue;
+  if("integerValue" in v) return Number(v.integerValue);
+  if("doubleValue" in v) return Number(v.doubleValue);
+  if("timestampValue" in v) return v.timestampValue;
+  if("mapValue" in v){ const o={}; const f=v.mapValue.fields||{}; for(const k in f) o[k]=valeur(f[k]); return o; }
+  if("arrayValue" in v) return (v.arrayValue.values||[]).map(valeur);
+  return null;
+}
+function jourLisible(iso){ // 2026-12-13 → dim. 13/12
+  const m=(iso||"").match(/(\d+)-(\d+)-(\d+)/); if(!m) return iso||"";
+  const d=new Date(+m[1],+m[2]-1,+m[3]); return JOURS_FR[d.getDay()]+" "+m[3]+"/"+m[2];
+}
+function jourParis(){ return new Intl.DateTimeFormat("fr-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()); }
+
+function picLocal(n){
   const auj = new Date().toLocaleDateString("fr-FR");
   let p = {};
   try { p = JSON.parse(localStorage.getItem("rlp_stats_pic")||"{}"); } catch(e){}
   if(p.jour!==auj){ p={jour:auj,val:0,heure:""}; }
   if(n>p.val){ p.val=n; p.heure=new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}); }
   try { localStorage.setItem("rlp_stats_pic", JSON.stringify(p)); } catch(e){}
-  $("picJour").textContent = p.val;
-  $("picJourHeure").textContent = p.heure ? "à "+p.heure+" (vu par ce téléphone)" : "vu par ce téléphone";
+  return p;
+}
+
+async function picDuJour(n){
+  const local = picLocal(n);
+  try{
+    const r = await fetch(URL_PIC+"?t="+Date.now(), {cache:"no-store"});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const f = (await r.json()).fields || {};
+    const auj = valeur(f.aujourdhui) || {};
+    const histo = valeur(f.historique) || [];
+    if(auj.jour !== jourParis()) throw new Error("pas encore de relevé aujourd'hui");
+    let pic = Number(auj.pic)||0, heure = auj.heure||"";
+    if(n > pic){ pic = n; heure = new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}); }
+    $("picJour").textContent = pic;
+    $("picJourHeure").textContent = heure ? "à "+heure+" (relevé du mini-PC)" : "relevé du mini-PC";
+    if(histo.length){
+      $("histo").innerHTML = histo.map(h =>
+        '<div class="ligne"><span>'+jourLisible(h.jour)+'<small>'+(h.heure?"à "+h.heure:"")+'</small></span><b>'+(Number(h.pic)||0)+'</b></div>'
+      ).join("");
+      $("carteHisto").style.display = "block";
+    }
+  }catch(e){
+    $("picJour").textContent = local.val;
+    $("picJourHeure").textContent = local.heure ? "à "+local.heure+" (vu par ce téléphone)" : "vu par ce téléphone";
+  }
 }
 
 async function charger(){
